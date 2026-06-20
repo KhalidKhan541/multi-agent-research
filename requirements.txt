@@ -1,8 +1,8 @@
-streamlit==1.37.0
-langgraph==0.2.6
-langchain==0.2.12
-langchain-community==0.2.10
-langchain-cloudflare==0.1.0
-duckduckgo-search==6.1.12
-python-dotenv==1.0.1
-tiktoken==0.7.0
+streamlit
+langgraph
+langchain
+langchain-community
+duckduckgo-search
+python-dotenv
+tiktoken
+httpx

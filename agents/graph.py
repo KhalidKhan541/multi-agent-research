@@ -1,9 +1,38 @@
-from typing import TypedDict, Annotated, Sequence
+from typing import TypedDict, Annotated, Sequence, Any, Mapping, Optional, List
 from langgraph.graph import StateGraph, END
-from langchain_cloudflare.llms import CloudflareWorkersAI
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
+from langchain.llms.base import LLM
 from tools.web_search import web_search
 from config import CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN, LLM_MODEL
+import httpx
+
+
+class CloudflareLLM(LLM):
+    account_id: str = ""
+    api_token: str = ""
+    model: str = ""
+
+    @property
+    def _llm_type(self) -> str:
+        return "cloudflare_workers_ai"
+
+    def _call(self, prompt: str, stop: Optional[List[str]] = None, **kwargs: Any) -> str:
+        url = f"https://api.cloudflare.com/client/v4/accounts/{self.account_id}/ai/run/{self.model}"
+        headers = {
+            "Authorization": f"Bearer {self.api_token}",
+            "Content-Type": "application/json",
+        }
+        payload = {"messages": [{"role": "user", "content": prompt}]}
+        response = httpx.post(url, json=payload, headers=headers, timeout=60.0)
+        data = response.json()
+        if data.get("success"):
+            return data["result"]["response"]
+        raise Exception(f"Cloudflare API error: {data.get('errors')}")
+
+    @property
+    def _identifying_params(self) -> Mapping[str, Any]:
+        return {"account_id": self.account_id, "model": self.model}
+
 
 class AgentState(TypedDict):
     messages: Annotated[Sequence[HumanMessage | AIMessage | SystemMessage], "The messages in the conversation"]
@@ -13,12 +42,14 @@ class AgentState(TypedDict):
     iteration: int
     topic: str
 
+
 def get_llm():
-    return CloudflareWorkersAI(
+    return CloudflareLLM(
         account_id=CLOUDFLARE_ACCOUNT_ID,
         api_token=CLOUDFLARE_API_TOKEN,
         model=LLM_MODEL,
     )
+
 
 def researcher_agent(state: AgentState) -> AgentState:
     llm = get_llm()
@@ -31,6 +62,7 @@ def researcher_agent(state: AgentState) -> AgentState:
     response = llm.invoke(messages)
     return {**state, "research_results": response, "iteration": state.get("iteration", 0) + 1}
 
+
 def writer_agent(state: AgentState) -> AgentState:
     llm = get_llm()
     messages = [
@@ -39,6 +71,7 @@ def writer_agent(state: AgentState) -> AgentState:
     ]
     response = llm.invoke(messages)
     return {**state, "draft_answer": response}
+
 
 def critic_agent(state: AgentState) -> AgentState:
     llm = get_llm()
@@ -49,12 +82,14 @@ def critic_agent(state: AgentState) -> AgentState:
     response = llm.invoke(messages)
     return {**state, "critique": response}
 
+
 def should_continue(state: AgentState) -> str:
     iteration = state.get("iteration", 0)
     critique = state.get("critique", "")
     if iteration >= 3 or "APPROVE" in critique.upper():
         return "finalize"
     return "revise"
+
 
 workflow = StateGraph(AgentState)
 workflow.add_node("researcher", researcher_agent)
