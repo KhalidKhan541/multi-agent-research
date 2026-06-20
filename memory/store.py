@@ -3,7 +3,6 @@ import json
 from datetime import datetime
 from typing import Optional
 
-
 class ConversationStore:
     def __init__(self, db_path: str = "conversations.db"):
         self.conn = sqlite3.connect(db_path, check_same_thread=False)
