@@ -4,5 +4,4 @@ langchain
 langchain-community
 duckduckgo-search
 python-dotenv
-tiktoken
 httpx
